@@ -1,12 +1,22 @@
 import express from "express";
 import cors from "cors";
+import helmet from "helmet";
+import { rateLimit } from "express-rate-limit";
 import multer from "multer";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { env } from "./config/env";
-import { createAdminToken, type AdminRole } from "./lib/auth";
+import type { AdminRole } from "./lib/auth";
+import {
+  adminSessionCookieName,
+  adminSessionExpiresAt,
+  createAdminSessionToken,
+  hashAdminSessionToken,
+} from "./lib/admin-session";
 import { authenticateWithLdap, isLdapEnabled } from "./lib/ldap-auth";
+import { authenticateSsoAdmin } from "./lib/sso-admin-auth";
+import { isSsoEnabled, SsoError, ssoClient } from "./lib/sso";
 import { requireAdminAuth, requireRoles, requireSuperAdmin, type AuthenticatedRequest } from "./middleware/auth";
 import { PortalRepository } from "./lib/portal-repository";
 
@@ -18,7 +28,15 @@ const contentUpload = multer({
   limits: { fileSize: 25 * 1024 * 1024, files: 1 },
 });
 
-app.set("trust proxy", true);
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
+
+const allowedOrigins = new Set(
+  env.corsOrigin
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter((origin) => origin && origin !== "*")
+);
 
 const corsOptions =
   env.corsOrigin === "*"
@@ -28,8 +46,14 @@ const corsOptions =
       };
 
 app.use(cors(corsOptions));
-app.use(express.json());
+app.use(helmet());
+app.use(express.json({ limit: "100kb" }));
+app.use("/api", requireTrustedOrigin);
 app.use("/api/public/files", express.static(uploadDirectory));
+app.use("/api/auth", (_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
 
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok" });
@@ -47,7 +71,23 @@ app.get("/api/public/links", async (_req, res) => {
   res.json(await portalRepository.getActiveLinks());
 });
 
-app.post("/api/auth/login", async (req, res) => {
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { message: "Demasiados intentos de inicio de sesión. Intente nuevamente más tarde." },
+});
+
+const analyticsLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 120,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { message: "Se excedió el límite temporal de eventos." },
+});
+
+app.post("/api/auth/login", loginLimiter, async (req, res) => {
   const { username, password } = req.body as { username?: string; password?: string };
 
   if (!username || !password) {
@@ -55,6 +95,37 @@ app.post("/api/auth/login", async (req, res) => {
   }
 
   const normalizedUsername = username.trim().toLowerCase();
+  if (isSsoEnabled()) {
+    try {
+      const { admin } = await authenticateSsoAdmin(
+        normalizedUsername,
+        password,
+        portalRepository
+      );
+
+      if (!admin) {
+        return res.status(403).json({
+          message: "El usuario SSO no tiene acceso administrativo activo en la intranet.",
+        });
+      }
+
+      await issueAdminSession(res, admin.id);
+      return res.json({ user: admin });
+    } catch (error) {
+      if (error instanceof SsoError && error.code === "invalid_credentials") {
+        return res.status(401).json({ message: "Credenciales inválidas." });
+      }
+      if (error instanceof SsoError && error.code === "invalid_client") {
+        return res.status(401).json({ message: "El token SSO no pertenece a esta aplicación." });
+      }
+      if (error instanceof SsoError) {
+        return res.status(503).json({ message: "El servicio SSO no está disponible." });
+      }
+
+      throw error;
+    }
+  }
+
   const ldapEnabled = isLdapEnabled();
 
   const admin = ldapEnabled
@@ -65,8 +136,8 @@ app.post("/api/auth/login", async (req, res) => {
     return res.status(401).json({ message: "Credenciales inválidas." });
   }
 
+  await issueAdminSession(res, admin.id);
   res.json({
-    token: createAdminToken({ id: admin.id, loginName: admin.username, role: admin.role }),
     user: {
       id: admin.id,
       username: admin.username,
@@ -82,7 +153,22 @@ app.get("/api/auth/me", requireAdminAuth, (req: AuthenticatedRequest, res) => {
   });
 });
 
+app.post("/api/auth/logout", requireAdminAuth, async (req: AuthenticatedRequest, res) => {
+  if (req.adminSessionTokenHash) {
+    await portalRepository.revokeAdminSession(req.adminSessionTokenHash);
+  }
+
+  res.clearCookie(adminSessionCookieName, adminSessionCookieOptions());
+  res.status(204).end();
+});
+
 app.post("/api/auth/change-password", requireAdminAuth, async (req: AuthenticatedRequest, res) => {
+  if (isSsoEnabled()) {
+    return res.status(400).json({
+      message: "La contraseña de este usuario se administra desde el SSO.",
+    });
+  }
+
   if (isLdapEnabled()) {
     return res.status(400).json({
       message: "La contraseña de este usuario se administra desde el directorio institucional.",
@@ -116,7 +202,7 @@ app.post("/api/auth/change-password", requireAdminAuth, async (req: Authenticate
   }
 });
 
-app.post("/api/analytics/visit", async (req, res) => {
+app.post("/api/analytics/visit", analyticsLimiter, async (req, res) => {
   const { visitorId, path, referrer } = req.body as {
     visitorId?: string;
     path?: string;
@@ -138,7 +224,7 @@ app.post("/api/analytics/visit", async (req, res) => {
   res.status(201).json({ status: "recorded" });
 });
 
-app.post("/api/analytics/download", async (req, res) => {
+app.post("/api/analytics/download", analyticsLimiter, async (req, res) => {
   const { visitorId, documentId } = req.body as {
     visitorId?: string;
     documentId?: string;
@@ -437,16 +523,20 @@ app.use((error: unknown, _req: express.Request, res: express.Response, _next: ex
 });
 
 async function startServer() {
-  const insecureJwtSecrets = new Set([
-    "change-this-secret-in-production",
-    "replace-with-a-long-random-secret",
-  ]);
+  if (!["local", "ldap", "sso"].includes(env.authMode)) {
+    throw new Error("AUTH_MODE debe ser local, ldap o sso.");
+  }
 
-  if (
-    env.nodeEnv === "production" &&
-    (insecureJwtSecrets.has(env.jwtSecret) || env.jwtSecret.length < 32)
-  ) {
-    throw new Error("JWT_SECRET debe configurarse con un valor seguro antes de iniciar produccion.");
+  if (!Number.isFinite(env.sessionTtlMinutes) || env.sessionTtlMinutes < 5 || env.sessionTtlMinutes > 1440) {
+    throw new Error("SESSION_TTL_MINUTES debe estar entre 5 y 1440 minutos.");
+  }
+
+  if (env.nodeEnv === "production" && env.corsOrigin === "*") {
+    throw new Error("CORS_ORIGIN debe indicar los orígenes permitidos antes de iniciar produccion.");
+  }
+
+  if (isSsoEnabled()) {
+    ssoClient.assertConfigured();
   }
 
   await mkdir(uploadDirectory, { recursive: true });
@@ -455,6 +545,43 @@ async function startServer() {
   app.listen(env.port, () => {
     console.log(`API escuchando en http://localhost:${env.port}`);
   });
+}
+
+function requireTrustedOrigin(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+) {
+  if (["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+    return next();
+  }
+
+  const origin = req.header("origin");
+  if (!origin || env.corsOrigin === "*" || allowedOrigins.has(origin)) {
+    return next();
+  }
+
+  return res.status(403).json({ message: "Origen de la solicitud no autorizado." });
+}
+
+async function issueAdminSession(res: express.Response, adminId: number) {
+  const token = createAdminSessionToken();
+  const expiresAt = adminSessionExpiresAt();
+
+  await portalRepository.createAdminSession(adminId, hashAdminSessionToken(token), expiresAt);
+  res.cookie(adminSessionCookieName, token, {
+    ...adminSessionCookieOptions(),
+    expires: expiresAt,
+  });
+}
+
+function adminSessionCookieOptions() {
+  return {
+    httpOnly: true,
+    secure: env.cookieSecure,
+    sameSite: "lax" as const,
+    path: "/api",
+  };
 }
 
 async function authenticateAdminWithLdap(username: string, password: string) {

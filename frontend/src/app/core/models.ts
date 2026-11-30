@@ -33,7 +33,6 @@ export interface ManagedAdminUser {
 }
 
 export interface AuthSession {
-  token: string;
   user: AdminUser;
 }
 

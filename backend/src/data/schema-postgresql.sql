@@ -122,6 +122,7 @@ CREATE TABLE public.admin_users (
     updated_at timestamp without time zone DEFAULT now() NOT NULL,
     must_change_password boolean DEFAULT false NOT NULL,
     password_changed_at timestamp without time zone,
+    sso_subject character varying(200),
     CONSTRAINT chk_admin_users_role CHECK (((role)::text = ANY ((ARRAY['super_admin'::character varying, 'admin'::character varying, 'hr_admin'::character varying])::text[])))
 );
 
@@ -853,6 +854,13 @@ CREATE INDEX idx_site_visits_visitor_id ON public.site_visits USING btree (visit
 --
 
 CREATE INDEX idx_visitors_last_seen_at ON public.visitors USING btree (last_seen_at);
+
+
+--
+-- Name: uq_admin_users_sso_subject; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_admin_users_sso_subject ON public.admin_users USING btree (sso_subject) WHERE (sso_subject IS NOT NULL);
 
 
 --

@@ -154,6 +154,78 @@ export class PortalRepository {
     return result.rows[0] ?? null;
   }
 
+  async getAdminUserBySsoSubject(ssoSubject: string) {
+    const result = await db.query<{
+      id: number;
+      username: string;
+      login_name: string | null;
+      role: AdminRole;
+      active: boolean;
+    }>(
+      `
+        SELECT id, username, login_name, role, active
+        FROM admin_users
+        WHERE sso_subject = $1
+        LIMIT 1
+      `,
+      [ssoSubject]
+    );
+
+    return result.rows[0] ?? null;
+  }
+
+  async createAdminSession(adminId: number, tokenHash: string, expiresAt: Date) {
+    await db.query(
+      `
+        INSERT INTO admin_sessions (admin_user_id, token_hash, expires_at)
+        VALUES ($1, $2, $3)
+      `,
+      [adminId, tokenHash, expiresAt]
+    );
+  }
+
+  async getAdminUserBySessionHash(tokenHash: string) {
+    const result = await db.query<{
+      id: number;
+      username: string;
+      login_name: string | null;
+      role: AdminRole;
+      active: boolean;
+      must_change_password: boolean;
+    }>(
+      `
+        SELECT
+          u.id,
+          u.username,
+          u.login_name,
+          u.role,
+          u.active,
+          u.must_change_password
+        FROM admin_sessions s
+        INNER JOIN admin_users u ON u.id = s.admin_user_id
+        WHERE s.token_hash = $1
+          AND s.revoked = FALSE
+          AND s.expires_at > NOW()
+        LIMIT 1
+      `,
+      [tokenHash]
+    );
+
+    return result.rows[0] ?? null;
+  }
+
+  async revokeAdminSession(tokenHash: string) {
+    await db.query(
+      `
+        UPDATE admin_sessions
+        SET revoked = TRUE
+        WHERE token_hash = $1
+          AND revoked = FALSE
+      `,
+      [tokenHash]
+    );
+  }
+
   async validateAdminCredentials(loginName: string, password: string) {
     const admin = await this.getAdminUserByLoginName(loginName);
 

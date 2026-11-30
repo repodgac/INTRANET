@@ -4,43 +4,33 @@ import { firstValueFrom } from 'rxjs';
 import type { AuthSession, AdminUser } from '../models';
 import { ApiClientService } from './api-client.service';
 
-const sessionKey = 'dgac_admin_session';
-
 @Injectable({ providedIn: 'root' })
 export class AdminAuthService {
   private readonly http = inject(HttpClient);
   private readonly api = inject(ApiClientService);
-  private readonly sessionState = signal<AuthSession | null>(this.readSession());
+  private readonly userState = signal<AdminUser | null>(null);
 
-  readonly session = computed(() => this.sessionState());
-  readonly isAuthenticated = computed(() => !!this.sessionState()?.token);
-  readonly currentUser = computed(() => this.sessionState()?.user ?? null);
-  readonly isSuperAdmin = computed(() => this.sessionState()?.user.role === 'super_admin');
+  readonly session = computed(() => (this.userState() ? { user: this.userState()! } : null));
+  readonly isAuthenticated = computed(() => this.userState() !== null);
+  readonly currentUser = computed(() => this.userState());
+  readonly isSuperAdmin = computed(() => this.userState()?.role === 'super_admin');
 
   async login(username: string, password: string) {
     const session = await firstValueFrom(
       this.http.post<AuthSession>(this.api.endpoint('/auth/login'), { username, password })
     );
 
-    this.persistSession(session);
+    this.userState.set(session.user);
     return session;
   }
 
   async verifySession() {
-    const session = this.sessionState();
-
-    if (!session?.token) {
-      return null;
-    }
-
     try {
       const response = await firstValueFrom(
-        this.http.get<{ user: AdminUser }>(this.api.endpoint('/auth/me'), {
-          headers: this.buildAuthHeaders(session.token)
-        })
+        this.http.get<{ user: AdminUser }>(this.api.endpoint('/auth/me'))
       );
 
-      this.persistSession({ token: session.token, user: response.user });
+      this.userState.set(response.user);
       return response.user;
     } catch {
       this.clearSession();
@@ -50,6 +40,9 @@ export class AdminAuthService {
 
   logout() {
     this.clearSession();
+    void firstValueFrom(this.http.post<void>(this.api.endpoint('/auth/logout'), {})).catch(
+      () => undefined
+    );
   }
 
   async changePassword(newPassword: string) {
@@ -68,16 +61,7 @@ export class AdminAuthService {
         )
       );
 
-      const session = this.sessionState();
-
-      if (!session) {
-        throw new Error('Sesión no disponible.');
-      }
-
-      this.persistSession({
-        token: session.token,
-        user: response.user
-      });
+      this.userState.set(response.user);
 
       return response.user;
     } catch (error) {
@@ -94,38 +78,10 @@ export class AdminAuthService {
   }
 
   authHeaders() {
-    const token = this.sessionState()?.token;
-    return token ? this.buildAuthHeaders(token) : undefined;
-  }
-
-  private buildAuthHeaders(token: string) {
-    return new HttpHeaders({
-      Authorization: `Bearer ${token}`
-    });
-  }
-
-  private persistSession(session: AuthSession) {
-    this.sessionState.set(session);
-    localStorage.setItem(sessionKey, JSON.stringify(session));
+    return this.userState() ? new HttpHeaders() : undefined;
   }
 
   private clearSession() {
-    this.sessionState.set(null);
-    localStorage.removeItem(sessionKey);
-  }
-
-  private readSession() {
-    const raw = localStorage.getItem(sessionKey);
-
-    if (!raw) {
-      return null;
-    }
-
-    try {
-      return JSON.parse(raw) as AuthSession;
-    } catch {
-      localStorage.removeItem(sessionKey);
-      return null;
-    }
+    this.userState.set(null);
   }
 }
