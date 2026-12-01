@@ -40,12 +40,12 @@ export async function authenticateSsoAdmin(
   password: string,
   repository: SsoAdminRepository
 ) {
-  const authenticated = await ssoClient.authenticate(username, password);
-  const admin = await findActiveSsoAdmin(authenticated.validation, repository);
+  const validation = await ssoClient.authenticate(username, password);
+  const admin = await findActiveSsoAdmin(validation, repository);
 
   if (admin) {
     await repository.recordAdminLogin(admin.id);
   }
 
-  return { accessToken: authenticated.accessToken, admin };
+  return admin;
 }

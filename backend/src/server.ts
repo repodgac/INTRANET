@@ -97,7 +97,7 @@ app.post("/api/auth/login", loginLimiter, async (req, res) => {
   const normalizedUsername = username.trim().toLowerCase();
   if (isSsoEnabled()) {
     try {
-      const { admin } = await authenticateSsoAdmin(
+      const admin = await authenticateSsoAdmin(
         normalizedUsername,
         password,
         portalRepository

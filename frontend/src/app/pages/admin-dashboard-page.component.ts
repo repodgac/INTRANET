@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import type { AdminDashboardSnapshot, DashboardTrendPoint, TopDocument } from '../core/models';
+import type { AdminDashboardSnapshot, DashboardTrendPoint } from '../core/models';
 import { AdminAuthService } from '../core/services/admin-auth.service';
 import { AnalyticsService } from '../core/services/analytics.service';
 

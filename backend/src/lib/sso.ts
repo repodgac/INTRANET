@@ -15,9 +15,6 @@ export interface SsoValidation {
 
 interface SsoTokenResponse extends SsoValidation {
   access_token: string;
-  expires_in?: number;
-  refresh_token?: string;
-  refresh_token_expires_in?: number;
 }
 
 export type SsoErrorCode =
@@ -72,7 +69,7 @@ export class SsoClient {
     }
 
     const validation = await this.validate(payload.access_token);
-    return { accessToken: payload.access_token, validation };
+    return validation;
   }
 
   async validate(accessToken: string): Promise<SsoValidation> {

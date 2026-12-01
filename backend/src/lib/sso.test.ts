@@ -91,8 +91,8 @@ test("SSO autentica desde backend y valida el cliente del token", async () => {
     "correct-password"
   );
 
-  assert.equal(result.accessToken, "valid-token");
-  assert.equal(result.validation.clientId, "DGAC_INTRANET");
+  assert.equal(result.clientId, "DGAC_INTRANET");
+  assert.equal(result.user.id, 1);
 });
 
 test("SSO rechaza credenciales incorrectas", async () => {

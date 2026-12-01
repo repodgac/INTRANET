@@ -177,6 +177,14 @@ export class PortalRepository {
   async createAdminSession(adminId: number, tokenHash: string, expiresAt: Date) {
     await db.query(
       `
+        DELETE FROM admin_sessions
+        WHERE expires_at <= NOW()
+           OR revoked = TRUE
+      `
+    );
+
+    await db.query(
+      `
         INSERT INTO admin_sessions (admin_user_id, token_hash, expires_at)
         VALUES ($1, $2, $3)
       `,

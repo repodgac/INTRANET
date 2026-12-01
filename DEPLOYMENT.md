@@ -98,9 +98,13 @@ Ejecutar el comando con una cuenta que pueda alterar `admin_users`. La migracion
 
 ### Migracion de identidad SSO
 
-Aplicar una sola vez antes de iniciar el backend con `AUTH_MODE=sso`:
+Aplicar las migraciones de sesiones e identidad una sola vez antes de iniciar el backend con `AUTH_MODE=sso`:
 
 ```bash
+psql -h SERVIDOR_BD -U USUARIO_MIGRACION -d portal_dashboard_db \
+  -v ON_ERROR_STOP=1 \
+  -f backend/src/data/migrations/20261201-add-admin-sessions.sql
+
 psql -h SERVIDOR_BD -U USUARIO_MIGRACION -d portal_dashboard_db \
   -v ON_ERROR_STOP=1 \
   -f backend/src/data/migrations/20261130-add-sso-identity.sql

@@ -724,6 +724,13 @@ CREATE INDEX idx_admin_sessions_revoked ON public.admin_sessions USING btree (re
 
 
 --
+-- Name: uq_admin_sessions_token_hash; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX uq_admin_sessions_token_hash ON public.admin_sessions USING btree (token_hash);
+
+
+--
 -- Name: idx_admin_users_active; Type: INDEX; Schema: public; Owner: -
 --
 
