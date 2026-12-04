@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { adminAuthGuard } from './core/guards/admin-auth.guard';
 import { adminRoleGuard } from './core/guards/admin-role.guard';
+import { adminLoginGuard } from './core/guards/admin-login.guard';
 
 export const routes: Routes = [
   {
@@ -14,6 +15,7 @@ export const routes: Routes = [
   },
   {
     path: 'admin/login',
+    canActivate: [adminLoginGuard],
     loadComponent: () =>
       import('./pages/admin-login-page.component').then((m) => m.AdminLoginPageComponent)
   },

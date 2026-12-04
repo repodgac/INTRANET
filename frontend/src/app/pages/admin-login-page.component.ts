@@ -14,7 +14,7 @@ import { landingPageForRole } from '../core/auth/role-access';
       <p class="login-kicker">Acceso administrativo</p>
       <h1>Iniciar sesión</h1>
 
-      <form class="login-form" (ngSubmit)="submitLogin()">
+      <form class="login-form" autocomplete="off" (ngSubmit)="submitLogin()">
         <label class="field">
           <span class="field-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24">
@@ -24,10 +24,11 @@ import { landingPageForRole } from '../core/auth/role-access';
 
           <input
             type="text"
-            name="username"
+            name="adminIdentifier"
             [(ngModel)]="username"
-            autocomplete="username"
-            placeholder="Usuario"
+            autocomplete="off"
+            aria-label="Usuario o correo"
+            placeholder="Usuario o correo"
             required
           />
         </label>
@@ -41,9 +42,10 @@ import { landingPageForRole } from '../core/auth/role-access';
 
           <input
             type="password"
-            name="password"
+            name="adminCredential"
             [(ngModel)]="password"
-            autocomplete="current-password"
+            autocomplete="new-password"
+            aria-label="Contraseña"
             placeholder="Contraseña"
             required
           />
@@ -53,7 +55,7 @@ import { landingPageForRole } from '../core/auth/role-access';
           {{ errorMessage() }}
         </p>
 
-        <button class="login-button" type="submit" [disabled]="submitting()">
+        <button class="login-button" type="submit" [disabled]="submitting() || accessDenied()">
           {{ submitting() ? 'Ingresando...' : 'Iniciar sesión' }}
         </button>
       </form>
@@ -314,9 +316,12 @@ export class AdminLoginPageComponent {
   protected username = '';
   protected password = '';
   protected readonly submitting = signal(false);
+  protected readonly accessDenied = signal(false);
   protected readonly errorMessage = signal('');
 
   protected async submitLogin() {
+    if (this.accessDenied()) return;
+
     this.submitting.set(true);
     this.errorMessage.set('');
 
@@ -330,6 +335,10 @@ export class AdminLoginPageComponent {
 
       await this.router.navigateByUrl(redirectTo);
     } catch (error) {
+      const status =
+        typeof error === 'object' && error !== null && 'status' in error
+          ? Number((error as { status?: number }).status)
+          : 0;
       const message =
         typeof error === 'object' &&
         error !== null &&
@@ -339,6 +348,15 @@ export class AdminLoginPageComponent {
           : 'No fue posible iniciar sesión.';
 
       this.errorMessage.set(message);
+
+      if (status === 403) {
+        this.accessDenied.set(true);
+        this.username = '';
+        this.password = '';
+        this.auth.denyAdministrativeAccess();
+        await new Promise((resolve) => window.setTimeout(resolve, 1800));
+        await this.router.navigateByUrl('/', { replaceUrl: true });
+      }
     } finally {
       this.submitting.set(false);
     }

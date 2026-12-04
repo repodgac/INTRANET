@@ -13,6 +13,7 @@ import {
   adminSessionExpiresAt,
   createAdminSessionToken,
   hashAdminSessionToken,
+  readCookie,
 } from "./lib/admin-session";
 import { authenticateWithLdap, isLdapEnabled } from "./lib/ldap-auth";
 import { authenticateSsoAdmin } from "./lib/sso-admin-auth";
@@ -104,8 +105,9 @@ app.post("/api/auth/login", loginLimiter, async (req, res) => {
       );
 
       if (!admin) {
+        res.clearCookie(adminSessionCookieName, adminSessionCookieOptions());
         return res.status(403).json({
-          message: "El usuario SSO no tiene acceso administrativo activo en la intranet.",
+          message: "Su cuenta necesita permisos administrativos para ingresar.",
         });
       }
 
@@ -153,12 +155,14 @@ app.get("/api/auth/me", requireAdminAuth, (req: AuthenticatedRequest, res) => {
   });
 });
 
-app.post("/api/auth/logout", requireAdminAuth, async (req: AuthenticatedRequest, res) => {
-  if (req.adminSessionTokenHash) {
-    await portalRepository.revokeAdminSession(req.adminSessionTokenHash);
+app.post("/api/auth/logout", async (req, res) => {
+  const sessionToken = readCookie(req.header("cookie"), adminSessionCookieName);
+  if (sessionToken) {
+    await portalRepository.revokeAdminSession(hashAdminSessionToken(sessionToken));
   }
 
   res.clearCookie(adminSessionCookieName, adminSessionCookieOptions());
+  res.setHeader("Cache-Control", "no-store");
   res.status(204).end();
 });
 

@@ -9,11 +9,13 @@ export class AdminAuthService {
   private readonly http = inject(HttpClient);
   private readonly api = inject(ApiClientService);
   private readonly userState = signal<AdminUser | null>(null);
+  private readonly accessDeniedState = signal(false);
 
   readonly session = computed(() => (this.userState() ? { user: this.userState()! } : null));
   readonly isAuthenticated = computed(() => this.userState() !== null);
   readonly currentUser = computed(() => this.userState());
   readonly isSuperAdmin = computed(() => this.userState()?.role === 'super_admin');
+  readonly administrativeAccessDenied = this.accessDeniedState.asReadonly();
 
   async login(username: string, password: string) {
     const session = await firstValueFrom(
@@ -22,6 +24,11 @@ export class AdminAuthService {
 
     this.userState.set(session.user);
     return session;
+  }
+
+  denyAdministrativeAccess() {
+    this.userState.set(null);
+    this.accessDeniedState.set(true);
   }
 
   async verifySession() {
@@ -38,11 +45,9 @@ export class AdminAuthService {
     }
   }
 
-  logout() {
+  async logout() {
     this.clearSession();
-    void firstValueFrom(this.http.post<void>(this.api.endpoint('/auth/logout'), {})).catch(
-      () => undefined
-    );
+    await firstValueFrom(this.http.post<void>(this.api.endpoint('/auth/logout'), {}));
   }
 
   async changePassword(newPassword: string) {

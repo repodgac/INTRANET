@@ -1,6 +1,5 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
 import type { AdminDashboardSnapshot, DashboardTrendPoint } from '../core/models';
 import { AdminAuthService } from '../core/services/admin-auth.service';
 import { AnalyticsService } from '../core/services/analytics.service';
@@ -710,7 +709,6 @@ interface ActivityRow {
 export class AdminDashboardPageComponent {
   private readonly analytics = inject(AnalyticsService);
   private readonly auth = inject(AdminAuthService);
-  private readonly router = inject(Router);
 
   protected readonly snapshot = signal<AdminDashboardSnapshot | null>(null);
   protected readonly loading = signal(true);
@@ -857,9 +855,13 @@ export class AdminDashboardPageComponent {
     }
   }
 
-  protected logout() {
-    this.auth.logout();
-    void this.router.navigateByUrl('/admin/login');
+  protected async logout() {
+    try {
+      await this.auth.logout();
+      window.location.replace('/admin/login?loggedOut=1');
+    } catch {
+      window.alert('No fue posible confirmar el cierre de sesión. Intente nuevamente.');
+    }
   }
 
   protected metricIcon(accent: MetricCard['accent']) {

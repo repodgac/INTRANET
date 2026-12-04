@@ -1,7 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
 import type { AdminRole, ManagedAdminUser } from '../core/models';
 import { roleLabel } from '../core/auth/role-access';
 import { AdminAuthService } from '../core/services/admin-auth.service';
@@ -472,7 +471,6 @@ import { AdminManagementService } from '../core/services/admin-management.servic
 export class AdminAccessManagementPageComponent {
   private readonly auth = inject(AdminAuthService);
   private readonly adminManagement = inject(AdminManagementService);
-  private readonly router = inject(Router);
 
   protected readonly admins = signal<ManagedAdminUser[]>([]);
   protected readonly statusFilter = signal<'all' | 'active' | 'inactive'>('active');
@@ -636,9 +634,13 @@ export class AdminAccessManagementPageComponent {
     });
   }
 
-  protected logout() {
-    this.auth.logout();
-    void this.router.navigateByUrl('/admin/login');
+  protected async logout() {
+    try {
+      await this.auth.logout();
+      window.location.replace('/admin/login?loggedOut=1');
+    } catch {
+      window.alert('No fue posible confirmar el cierre de sesión. Intente nuevamente.');
+    }
   }
 
   private emptyForm() {

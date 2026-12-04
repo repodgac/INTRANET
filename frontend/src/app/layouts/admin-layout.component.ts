@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import type { AdminSection } from '../core/auth/role-access';
 import { canAccessSection, roleLabel } from '../core/auth/role-access';
 import { AdminAuthService } from '../core/services/admin-auth.service';
@@ -102,7 +102,6 @@ interface NavigationItem {
 })
 export class AdminLayoutComponent {
   private readonly auth = inject(AdminAuthService);
-  private readonly router = inject(Router);
   protected readonly menuOpen = signal(false);
   protected readonly isCompact = signal(typeof window !== 'undefined' && window.innerWidth <= 820);
   protected readonly currentUser = this.auth.currentUser;
@@ -122,5 +121,12 @@ export class AdminLayoutComponent {
   }
   protected toggleMenu() { this.menuOpen.update((value) => !value); }
   protected closeMenu() { this.menuOpen.set(false); }
-  protected logout() { this.auth.logout(); void this.router.navigateByUrl('/admin/login'); }
+  protected async logout() {
+    try {
+      await this.auth.logout();
+      window.location.replace('/admin/login?loggedOut=1');
+    } catch {
+      window.alert('No fue posible confirmar el cierre de sesión. Intente nuevamente.');
+    }
+  }
 }
