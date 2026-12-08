@@ -44,13 +44,22 @@ interface BulletinItem {
 
 const bulletins: BulletinItem[] = [
   {
+    title: 'Radar cibernético · Boletín No. 22',
+    description: 'Conoce por dónde puede entrar el malware y cómo proteger tu equipo.',
+    imagePath: 'branding/boletin-cultura-ciberseguridad.png',
+    imageAlt: 'Radar cibernético, boletín número 22 sobre las vías de entrada del malware y cómo prevenirlo',
+    publishedAt: '2026-12-08',
+    publishedLabel: 'Publicado el 8 de diciembre de 2026',
+    isNew: true
+  },
+  {
     title: 'Radar cibernético',
     description: 'Protege tu información confidencial en Internet.',
     imagePath: 'branding/radar-cibernetico-boletin-19.png',
     imageAlt: 'Radar cibernético, boletín número 19 sobre protección de información confidencial',
     publishedAt: '2026-11-17',
     publishedLabel: 'Publicado el 17 de noviembre de 2026',
-    isNew: true
+    isNew: false
   },
   {
     title: '¿Cómo presentar una denuncia en el CIV?',
