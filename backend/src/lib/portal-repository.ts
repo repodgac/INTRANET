@@ -754,6 +754,7 @@ export class PortalRepository {
       description: string | null;
       file_path: string;
       area: string | null;
+      created_at: Date;
     }>(
       `
         SELECT
@@ -761,12 +762,13 @@ export class PortalRepository {
           d.title,
           d.description,
           d.file_path,
-          d.area
+          d.area,
+          d.created_at
         FROM documents d
         LEFT JOIN document_categories dc ON dc.id = d.category_id
         WHERE d.active = TRUE
           AND dc.name = 'Especificaciones'
-        ORDER BY d.created_at ASC, d.id ASC
+        ORDER BY d.created_at DESC, d.id DESC
       `
     );
 
@@ -776,6 +778,7 @@ export class PortalRepository {
       description: row.description,
       filePath: row.file_path,
       area: row.area,
+      publishedAt: row.created_at.toISOString(),
     }));
   }
 

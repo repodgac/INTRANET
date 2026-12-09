@@ -23,6 +23,7 @@ interface PendingPdfItem {
   description: string;
   area: string;
   filePath: string;
+  publishedAt?: string;
 }
 
 interface PublicLinkResponse {
@@ -123,30 +124,58 @@ const staticSpecs: PendingPdfItem[] = [
     title: 'Computadora de escritorio',
     description: 'Especificaciones técnicas para equipo de cómputo de escritorio institucional.',
     area: 'Equipo',
-    filePath: '/specs/computadora-escritorio.pdf'
+    filePath: '/specs/computadora-escritorio.pdf',
+    publishedAt: '2026-12-09'
   },
   {
     id: 'computadora-portatil',
     title: 'Computadora portátil',
     description: 'Documento con requerimientos y características para computadora portátil.',
     area: 'Movilidad',
-    filePath: '/specs/computadora-portatil.pdf'
+    filePath: '/specs/computadora-portatil.pdf',
+    publishedAt: '2026-06-24'
   },
   {
     id: 'escaner',
     title: 'Escáner',
     description: 'Ficha de especificaciones para equipo de digitalización y escaneo institucional.',
     area: 'Periférico',
-    filePath: '/specs/escaner.pdf'
+    filePath: '/specs/escaner.pdf',
+    publishedAt: '2026-06-24'
   },
   {
     id: 'ups',
     title: 'UPS',
     description: 'Especificaciones técnicas para sistema de respaldo y protección eléctrica.',
     area: 'Energía',
-    filePath: '/specs/ups.pdf'
+    filePath: '/specs/ups.pdf',
+    publishedAt: '2026-06-24'
   }
 ];
+
+function sortSpecsNewestFirst(items: PendingPdfItem[]) {
+  return [...items].sort((left, right) => {
+    const leftTime = left.publishedAt ? Date.parse(left.publishedAt) : 0;
+    const rightTime = right.publishedAt ? Date.parse(right.publishedAt) : 0;
+
+    return rightTime - leftTime;
+  });
+}
+
+function applyBundledSpecMetadata(item: PendingPdfItem) {
+  const normalizedTitle = item.title.trim().toLocaleLowerCase('es-GT');
+  const bundledSpec = staticSpecs.find(
+    (candidate) =>
+      candidate.id === item.id ||
+      candidate.title.trim().toLocaleLowerCase('es-GT') === normalizedTitle
+  );
+
+  return {
+    ...item,
+    filePath: bundledSpec?.filePath || item.filePath,
+    publishedAt: bundledSpec?.publishedAt || item.publishedAt
+  };
+}
 
 const featuredLinks: FeaturedLink[] = [
   {
@@ -600,6 +629,13 @@ const linkPresentationMap: Record<string, Pick<FeaturedLink, 'previewLabel' | 'p
 
             <div class="resource-copy">
               <strong>{{ item.title }}</strong>
+              <time
+                *ngIf="item.publishedAt"
+                class="resource-published-date"
+                [attr.datetime]="item.publishedAt"
+              >
+                Publicado el {{ formatPublishedDate(item.publishedAt) }}
+              </time>
               <p>{{ item.description }}</p>
             </div>
 
@@ -687,7 +723,7 @@ export class HomePageComponent {
   private readonly railFrames = new WeakMap<HTMLElement, number>();
   protected readonly downloads = signal<DownloadItem[]>(staticDownloads);
   protected readonly links = signal(featuredLinks);
-  protected readonly pendingPdfItems = signal<PendingPdfItem[]>(staticSpecs);
+  protected readonly pendingPdfItems = signal<PendingPdfItem[]>(sortSpecsNewestFirst(staticSpecs));
   protected readonly showDownloadHistory = signal(false);
   protected readonly downloadHistory = signal<Array<DownloadItem & { downloadedAt: string }>>(this.readDownloadedDocs());
   protected readonly showCyberAwareness = false;
@@ -736,10 +772,14 @@ export class HomePageComponent {
 
     if (specsResult.status === 'fulfilled' && specsResult.value.length) {
       this.pendingPdfItems.set(
-        specsResult.value.map((item) => ({
-          ...item,
-          area: item.area || 'General'
-        }))
+        sortSpecsNewestFirst(
+          specsResult.value.map((item) =>
+            applyBundledSpecMetadata({
+              ...item,
+              area: item.area || 'General'
+            })
+          )
+        )
       );
     }
 
@@ -853,6 +893,22 @@ export class HomePageComponent {
       fileType: 'PDF',
       area: item.area
     });
+  }
+
+  protected formatPublishedDate(value: string) {
+    const normalizedValue = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value;
+    const date = new Date(normalizedValue);
+
+    if (Number.isNaN(date.getTime())) {
+      return value;
+    }
+
+    return new Intl.DateTimeFormat('es-GT', {
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'America/Guatemala'
+    }).format(date);
   }
 
   private readDownloadedDocs(): Array<DownloadItem & { downloadedAt: string }> {
